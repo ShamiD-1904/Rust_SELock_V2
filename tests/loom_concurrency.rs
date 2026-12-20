@@ -1,17 +1,4 @@
 //! Exhaustive weak-memory concurrency permutation tests using Loom (C11 memory model).
-//!
-//! Run with:
-//! `RUSTFLAGS="--cfg loom" cargo test --release --test loom_concurrency -- --nocapture --test-threads=1`
-//!
-//! Loom runs the **real** `SeLockV2` code under every interleaving and every weak-memory
-//! outcome the C11 model allows (preemption bound 3 unless stated). Its `UnsafeCell` reports a
-//! "Causality violation" whenever two accesses to the protected data are not ordered by
-//! happens-before, which is exactly a data race on a weakly ordered CPU such as the Cortex-A72.
-//!
-//! Tests named `flaw_*` reproduce a V2 flaw and are `#[should_panic]` with the exact message
-//! expected, so they cannot pass for an unrelated reason. The other tests are properties V2
-//! does keep. `tests/model_check.rs` checks the same protocol under sequential consistency,
-//! which separates logic flaws (fail there too) from memory-ordering flaws (fail only here).
 
 #![cfg(loom)]
 
@@ -34,10 +21,8 @@ fn model(bound: usize, f: impl Fn() + Sync + Send + 'static) {
     builder.check(f);
 }
 
-// ------------------------------ tool sanity ------------------------------
 
 /// Store buffering without fences: both loads may miss the other core's store.
-/// Loom must find this, or it could not check the "+ fence" handshake at all.
 #[test]
 #[should_panic(expected = "store buffering")]
 fn litmus_store_buffering_without_fence_is_observable() {
@@ -75,7 +60,6 @@ fn litmus_store_buffering_with_seqcst_fences_holds() {
     });
 }
 
-// ------------------------------ properties V2 keeps ------------------------------
 
 /// Two writers are serialized by the CLH queue, and the queue's own Release/Acquire
 /// hand-off orders their writes: no data race between writers.
@@ -103,11 +87,7 @@ fn writers_are_serialized_by_the_queue() {
 
 /// Two cores are in Read together and both try to upgrade: `U` is one atomic exchange, so
 /// exactly one wins in place and the other leaves Read.
-///
-/// Only `try_upgrade` is used: the loser's full path (queue, spin on `U`) plus the winner's
-/// spin on `R[x]` are two relaxed spin loops waiting on each other, and Loom cannot show
-/// progress through those (it keeps exploring stale reads). The queue path of a loser is
-/// covered by `tests/model_check.rs` and `tests/stress.rs`.
+
 #[test]
 fn two_upgraders_exactly_one_wins_in_place() {
     model(3, || {
@@ -159,8 +139,7 @@ fn readers_share_the_lock() {
 }
 
 /// The upgrade's "W = 0" check and its `U` exchange are separate steps, but the winner keeps
-/// `R[i] = 1`, so a head writer that slipped in between waits in its scan. Counted with an
-/// atomic witness: the two are never inside exclusive sections together, even under C11.
+/// `R[i] = 1`, so a head writer that slipped in between waits in its scan.
 #[test]
 fn upgrader_and_writer_are_never_both_exclusive() {
     model(3, || {
@@ -187,11 +166,9 @@ fn upgrader_and_writer_are_never_both_exclusive() {
     });
 }
 
-// ------------------------------ V2 flaws ------------------------------
 
 /// F1: "clear R[i]" and "W = 0" are plain (relaxed) stores. A writer that sees `R[i] = 0`
 /// has no happens-before edge with the reader's reads, so its write races with them.
-/// (Under sequential consistency this scenario is safe: see `model_check.rs`.)
 #[test]
 #[should_panic(expected = "Causality violation")]
 fn flaw_reader_and_writer_race_on_data() {
@@ -235,8 +212,7 @@ fn flaw_writer_then_reader_race_on_data() {
 }
 
 /// F1 again, between an upgrader and a writer: they never overlap (see
-/// `upgrader_and_writer_are_never_both_exclusive`), but "clear U" / "clear R[i]" are relaxed,
-/// so the writer's write is not ordered after the upgrader's write.
+/// `upgrader_and_writer_are_never_both_exclusive`)
 #[test]
 #[should_panic(expected = "Causality violation")]
 fn flaw_upgrader_and_writer_race_on_data() {
@@ -266,9 +242,7 @@ fn flaw_upgrader_and_writer_race_on_data() {
 }
 
 /// F2: no fence after winning `U`, plus the relaxed hand-over. A reader and an in-place
-/// upgrader are safe under sequential consistency, but not under C11: the upgrader's `U`
-/// exchange and its load of `R[x]` are not fenced, so both sides can miss each other.
-/// Both changes are needed to remove it (ablation in `docs/v2_design_flaws.md`).
+/// upgrader are safe under sequential consistency, but not under C11.
 #[test]
 #[should_panic(expected = "Causality violation")]
 fn flaw_reader_and_upgrader_race_on_data() {

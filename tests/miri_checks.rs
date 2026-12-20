@@ -1,16 +1,4 @@
 //! Miri Undefined Behavior (UB), pointer-aliasing, and 64-byte alignment audit for `SeLockV2`.
-//!
-//! Run with:
-//! `cargo +nightly miri test --test miri_checks`
-//!
-//! The default tests must pass under Miri: they exercise every V2 path (Enter, Back off, Read,
-//! in-place upgrade, lost upgrade, queue, head, scan, hand-off) with Stacked Borrows checks on
-//! the `UnsafeCell` accesses, including multi-threaded runs that touch only the flags.
-//!
-//! The `#[ignore]`d `miri_flaw_*` test is expected to **fail** under Miri: Miri's data-race
-//! detector reports the reader/writer race that V2's relaxed "clear R[i]" allows. Run it with
-//! `cargo +nightly miri test --test miri_checks -- --ignored` and use several seeds
-//! (`MIRIFLAGS="-Zmiri-many-seeds=0..32"`) because Miri explores one schedule per seed.
 
 #![cfg(not(loom))]
 
@@ -127,7 +115,6 @@ fn miri_verifies_backoff_spin_and_retry() {
 }
 
 /// Real threads, flags only: readers, writers and upgraders run every path concurrently
-/// without touching the protected data (so this test is free of the V2 data race).
 #[test]
 fn miri_verifies_concurrent_paths_on_flags_only() {
     const CORES: usize = 3;

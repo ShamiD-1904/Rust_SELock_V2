@@ -1,28 +1,5 @@
 //! Exhaustive state-space model checker for the V2 protocol (sequentially consistent).
-//!
-//! Run with:
-//! `cargo test --release --test model_check -- --nocapture`
-//!
-//! Each step of the model is one atomic access of `src/se_lock`, with the same step names
-//! (Enter, S_CheckW, ..., RelNode). Every interleaving of 2–4 cores is explored. Fences are
-//! no-ops here because the model is sequentially consistent: this checker finds **protocol
-//! logic** flaws, and `tests/loom_concurrency.rs` finds the **weak-memory** flaws.
-//!
-//! Checked in every reachable state:
-//!
-//! * **P1** at most one core is inside an exclusive section (writer or in-place upgrader);
-//! * **P2** no core is in Read while another is inside an exclusive section;
-//! * **P3** an in-place upgrade sees the same data its Read saw (nobody wrote in between);
-//! * **P4** writers enter in the order they joined the queue (FIFO);
-//! * **P5** no deadlock or livelock: from every reachable state, all cores can still finish;
-//! * **P6** (fairness) no core can be starved: there is no fair infinite run in which the
-//!   core keeps trying but never gets in. Checked with looping competitors and an SCC search.
-//!
-//! Also reported (not a pass/fail property): an in-place upgrade **overtaking** a writer that
-//! was already waiting in the queue when the upgrader won `U`.
-//!
-//! The `Variant` switch runs the same model with one rule changed: the earlier "keep R[i]=0"
-//! reading (to show why keeping the flag matters) and seeded bugs (to show the checker works).
+
 
 use std::collections::HashMap;
 
@@ -71,16 +48,15 @@ enum Pc {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Variant {
-    /// Exactly as drawn (the upgrade winner keeps `R[i] = 1` until release).
+    /// the upgrade winner keeps `R[i] = 1` until release.
     AsDrawn,
-    /// Counterfactual: the upgrade winner clears `R[i]` when it wins `U` ("keep R[i]=0",
-    /// an earlier misreading of the diagram). Shows why keeping the flag matters.
+    /// the upgrade winner clears `R[i]` when it wins `U`. Shows why keeping the flag matters.
     UpgraderDropsR,
-    /// Counterfactual: the winner drops `R[i]` as above, but "W = 0; win U" is one atomic step.
+    /// the winner drops `R[i]` as above, but "W = 0; win U" is one atomic step.
     AtomicCheckDropsR,
-    /// Seeded bug: the reader does not check `W` (checker sanity).
+    /// the reader does not check `W` (checker sanity).
     BugReaderSkipsW,
-    /// Seeded bug: the head writer does not scan the reader flags (checker sanity).
+    /// the head writer does not scan the reader flags (checker sanity).
     BugWriterSkipsScan,
 }
 
@@ -622,7 +598,6 @@ fn safe(r: &Report) -> bool {
 use Op::*;
 use Variant::*;
 
-// ------------------------------ scenarios that pass ------------------------------
 
 #[test]
 fn readers_and_writers_without_upgrades_are_safe() {
