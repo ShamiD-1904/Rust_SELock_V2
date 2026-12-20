@@ -5,9 +5,6 @@
 
 #[cfg(all(not(test), not(feature = "wasm"), not(target_os = "none")))]
 extern crate std;
-
-pub mod baseline;
-pub mod model;
 pub mod se_lock;
 pub mod sync;
 
