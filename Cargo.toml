@@ -1,0 +1,26 @@
+[package]
+name = "se_lock_v2"
+version = "0.2.0"
+edition = "2021"
+description = "Per-processor Shared-Exclusive (SE) lock, hand-drawn V2 design (separate W and U flags), implemented as drawn and verified for multicore seL4"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)'] }
+
+[target.'cfg(loom)'.dependencies]
+loom = "0.7"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+wasm = ["dep:wasm-bindgen", "dep:serde", "dep:serde-wasm-bindgen"]
+
+[dependencies]
+wasm-bindgen = { version = "0.2", optional = true }
+serde = { version = "1.0", features = ["derive"], optional = true }
+serde-wasm-bindgen = { version = "0.6", optional = true }
+
+[profile.test]
+opt-level = 1
